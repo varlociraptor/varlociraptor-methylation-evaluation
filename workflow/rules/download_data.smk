@@ -120,8 +120,8 @@ rule get_fastq_pe:
     threads: 6
     params:
         extra="--skip-technical",
-    # wildcard_constraints:
-    #     sample="^(?!simulated_data).*",
+    wildcard_constraints:
+        sample=r"(?!untreated)[^/]+",
     wrapper:
         "v7.1.0/bio/sra-tools/fasterq-dump"
 

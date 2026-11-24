@@ -46,6 +46,7 @@ data:
         TrueMethylOX_HG002_LAB01_REP01: [SRR13051231, SRR13051232]
         TrueMethylBS_HG002_LAB01_REP02: [SRR13051250, SRR13051251]
         TrueMethylBS_HG002_LAB01_REP01: [SRR13051253]
+        untreated: [dummy]
     # For PacBio and Nanopore data we use direct download links since there are no SRA accessions. We use dummy names for the replicates since we only have one sample to have the same structure as for Illumina data
     PacBio:
         REP01: [pb_rep1]
@@ -96,6 +97,17 @@ fdr_alpha: [0.1, 0.05, 0.01]
 num_simulated_reads: 630000000
 # seed for simulated data generation
 seed: 0
+
+
+conversion_benchmark:
+    enabled: true
+    varlociraptor_branch: conversion-preprocess
+    chromosome: "21"
+    truth_url: "https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/giab/release/AshkenazimTrio/HG002_NA24385_son/v5.0q/HG002_GRCh38_v5.0q_smvar.vcf.gz"
+    untreated_fastq_urls:
+        R1: "https://s3-us-west-2.amazonaws.com/human-pangenomics/NHGRI_UCSC_panel/HG002/hpp_HG002_NA24385_son_v1/ILMN/downsampled/HG002_HiSeq30x_subsampled_R1.fastq.gz"
+        R2: "https://s3-us-west-2.amazonaws.com/human-pangenomics/NHGRI_UCSC_panel/HG002/hpp_HG002_NA24385_son_v1/ILMN/downsampled/HG002_HiSeq30x_subsampled_R2.fastq.gz"
+
 ###################################### PLOTS ##################################################
 heatmap_bin_size: 5
 # Choose from png, svg, html, pdf

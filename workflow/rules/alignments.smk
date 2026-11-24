@@ -58,6 +58,7 @@ rule align_reads_pe:
         fq1="resources/{platform}/{sample}/{SRA}/{SRA}_1_trimmed.fastq.gz",
         fq2="resources/{platform}/{sample}/{SRA}/{SRA}_2_trimmed.fastq.gz",
     output:
+        # whole-genome BAM, only consumed by aligned_reads_focus_on_chromosome
         "resources/{platform}/{sample}/{SRA}/alignment.bam",
     log:
         "logs/bwameth/align_reads_pe/{platform}_{sample}_{SRA}.log",
@@ -68,38 +69,10 @@ rule align_reads_pe:
         "v9.4.1/bio/bwameth/memx"
 
 
-rule aligned_reads_sort:
-    input:
-        "resources/{seq_platform}/{sample}/{SRA}/alignment.bam",
-    output:
-        temp("resources/{seq_platform}/{sample}/{SRA}/alignment_sorted.bam"),
-    log:
-        "logs/bwameth/align_reads_sort/{seq_platform}_{sample}_{SRA}.log",
-    conda:
-        "../envs/samtools.yaml"
-    threads: 4
-    shell:
-        "samtools sort -@ {threads}  {input} -o {output} 2> {log}"
-
-
-rule aligned_reads_index:
-    input:
-        "resources/{seq_platform}/{sample}/{SRA}/alignment_sorted.bam",
-    output:
-        temp("resources/{seq_platform}/{sample}/{SRA}/alignment_sorted.bam.bai"),
-    log:
-        "logs/bwameth/aligned_reads_index/{seq_platform}_{sample}_{SRA}.log",
-    conda:
-        "../envs/samtools.yaml"
-    threads: 4
-    shell:
-        "samtools index -@ {threads} {input} 2> {log}"
-
 
 rule aligned_reads_focus_on_chromosome:
     input:
-        bam="resources/{seq_platform}/{sample}/{SRA}/alignment_sorted.bam",
-        index="resources/{seq_platform}/{sample}/{SRA}/alignment_sorted.bam.bai",
+        "resources/{seq_platform}/{sample}/{SRA}/alignment.bam",
     output:
         bam="resources/{seq_platform}/{sample}/{SRA}/alignment_focused.bam",
     log:
@@ -124,9 +97,27 @@ rule aligned_reads_focus_on_chromosome:
         """
 
 
+rule aligned_reads_sort:
+    input:
+        "resources/{seq_platform}/{sample}/{SRA}/alignment_focused.bam",
+    output:
+        temp("resources/{seq_platform}/{sample}/{SRA}/alignment_focused_sorted.bam"),
+    log:
+        "logs/bwameth/align_reads_sort/{seq_platform}_{sample}_{SRA}.log",
+    conda:
+        "../envs/samtools.yaml"
+    threads: 8
+    resources:
+        mem_mb=16000,
+    shell:
+        "samtools sort -@ {threads} -m 1G "
+        "-T {resources.tmpdir}/{wildcards.seq_platform}_{wildcards.sample}_{wildcards.SRA}_sort "
+        "{input} -o {output} 2> {log}"
+
+
 rule aligned_reads_markduplicates:
     input:
-        bams="resources/{seq_platform}/{sample}/{SRA}/alignment_focused.bam",
+        bams="resources/{seq_platform}/{sample}/{SRA}/alignment_focused_sorted.bam",
     output:
         bam="resources/{seq_platform}/{sample}/{SRA}/alignment_focused_dedup.bam",
         metrics="resources/{seq_platform}/{sample}/{SRA}/alignment_focused_dedup.metrics.txt",
