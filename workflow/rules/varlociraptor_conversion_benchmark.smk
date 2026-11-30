@@ -188,11 +188,15 @@ rule varlociraptor_conversion_preprocess:
         varlo="resources/tools/conversion_comp/varlociraptor/target/release/varlociraptor",
         chromosome=f"resources/{str(config["conversion_benchmark"]["chromosome"])}.fasta",
         genome_index=f"resources/{str(config["conversion_benchmark"]["chromosome"])}.fasta.fai",
-        alignments="resources/Illumina_pe/conversion/{sample}/alignment_{scatteritem}.bam",
-        alignment_index="resources/Illumina_pe/conversion/{sample}/alignment_{scatteritem}.bam.bai",
+        # A "_with" sample is the same data, preprocessed with the base conversion model
+        alignments=lambda wc: f"resources/Illumina_pe/conversion/{wc.sample.removesuffix('_with')}/alignment_{wc.scatteritem}.bam",
+        alignment_index=lambda wc: f"resources/Illumina_pe/conversion/{wc.sample.removesuffix('_with')}/alignment_{wc.scatteritem}.bam.bai",
         candidates="resources/conversion/candidates_{scatteritem}.bcf",
     output:
         "results/conversion_benchmark/preprocessed/Illumina_pe/{sample}/normal_{scatteritem}.bcf",
+    wildcard_constraints:
+        # untreated WGS has no base conversion, so it is never preprocessed with the conversion model
+        sample=r"(?!untreated_with$)[^/]+",
     log:
         "logs/conversion_benchmark/preprocess/{sample}_{scatteritem}.log",
     benchmark:
