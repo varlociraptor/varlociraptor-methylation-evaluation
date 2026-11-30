@@ -5,40 +5,43 @@ import pysam
 
 sys.stderr = open(snakemake.log[0], "w")
 
-# Random C/G positions without a known variant (true negatives). A C is listed as C>T, a G as G>A (the conversion of
-# the C on the reverse strand). CpG: C followed by G, or G preceded by C.
+# Candidate set: the known variants plus random C/G positions without a known variant (true negatives), per_group each at CpG and non-CpG positions. The negatives carry their group as ID ("negative_CpG", "negative_non-CpG")
 chrom = snakemake.params["chromosome"]
-per_group = snakemake.params["per_group"]
 rng = np.random.default_rng(snakemake.params["seed"])
 
 with pysam.FastaFile(snakemake.input["fasta"]) as fasta:
-    seq = np.frombuffer(fasta.fetch(chrom).upper().encode(), dtype=np.uint8)
-is_c, is_g = seq == ord("C"), seq == ord("G")
-next_g = np.append(is_g[1:], False)
-prev_c = np.insert(is_c[:-1], 0, False)
+    seq = fasta.fetch(chrom).upper()
 
-# Exclude every position covered by a known variant (reference allele span)
-known = np.zeros(len(seq), dtype=bool)
+# Known variants: kept as candidates. Every position they cover (the reference allele) must not be sampled.
+known_sites = []
+known = set()
 with pysam.VariantFile(snakemake.input["truth"]) as truth:
     for record in truth:
-        if record.chrom == chrom:
-            known[record.start : record.start + len(record.ref)] = True
+        known_sites.append((record.start, record.alleles, None))
+        known.update(range(record.start, record.stop))
 
-groups = {
-    "CpG": (is_c & next_g) | (is_g & prev_c),
-    "non-CpG": (is_c & ~next_g) | (is_g & ~prev_c),
-}
-records = []
-for name, mask in groups.items():
-    # Transform the boolean mask with all positions to a list of real positions without a known variant ([F, T, F, T, T] > [1, 3, 4])
-    candidates = np.flatnonzero(mask & ~known)
-    chosen = rng.choice(candidates, size=min(per_group, len(candidates)), replace=False)
-    records.extend(chosen.tolist())
+# Sort every C and G without a known variant into CpG and non-CpG.
+# CpG: a C followed by a G, or a G preceded by a C.
+cpg, non_cpg = [], []
+for pos, base in enumerate(seq):
+    if base not in ("C", "G") or pos in known:
+        continue
+    if (base == "C" and seq[pos + 1 : pos + 2] == "G") or (base == "G" and seq[pos - 1 : pos] == "C"):
+        cpg.append(pos)
+    else:
+        non_cpg.append(pos)
 
+# Draw per_group positions of each group
+negative_sites = []
+for group, positions in [("negative_CpG", cpg), ("negative_non-CpG", non_cpg)]:
+    for pos in rng.choice(positions, size=snakemake.params["per_group"], replace=False):
+        ref = seq[pos]
+        alt = "T" if ref == "C" else "A"
+        negative_sites.append((int(pos), (ref, alt), group))
+
+# Write all candidates as sites-only BCF (no samples), sorted by position
 header = pysam.VariantHeader()
 header.contigs.add(chrom, length=len(seq))
 with pysam.VariantFile(snakemake.output[0], "wb", header=header) as out:
-    for start in sorted(records):
-        ref = chr(seq[start])
-        alt = "T" if ref == "C" else "A"
-        out.write(out.new_record(contig=chrom, start=start, alleles=(ref, alt)))
+    for start, alleles, site_id in sorted(known_sites + negative_sites):
+        out.write(out.new_record(contig=chrom, start=start, alleles=alleles, id=site_id))

@@ -159,7 +159,7 @@ rule sample_negative_candidates:
 
 rule split_conversion_candidates:
     input:
-        "resources/conversion/candidates_variants_renamed.bcf",
+        "resources/conversion/candidates_with_negatives.bcf",
     output:
         scatter.split_candidates("resources/conversion/candidates_{scatteritem}.bcf"),
     log:
