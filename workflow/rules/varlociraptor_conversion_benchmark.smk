@@ -54,10 +54,7 @@ rule download_untreated_fastq:
     wildcard_constraints:
         read="1|2",
     shell:
-        """
-            curl -fSL -C - --retry 5 --retry-all-errors \
-            -o {output} {params.url} \
-        """
+        "curl -fSL -C - --retry 5 --retry-all-errors -o {output} {params.url} 2> {log}"
 
 
 
@@ -88,52 +85,24 @@ rule index_variant_truth:
         "bcftools index -f {input} 2> {log}"
 
 
-rule variants_focus_chromosome:
+# GIAB variants of the benchmark chromosome, renamed from "chr21" to "21" (as in the reference)
+rule variant_truth_chromosome:
     input:
         vcf="resources/conversion/candidates_variants.vcf.gz",
         idx="resources/conversion/candidates_variants.vcf.gz.csi",
     output:
-        bcf="resources/conversion/variants_focus_chromosome.bcf",
-        csi="resources/conversion/variants_focus_chromosome.bcf.csi",
-    threads: 4
-    conda:
-        "../envs/samtools.yaml"
-    log:
-        "logs/conversion_benchmark/variants_focus_chromosome.log",
-    params:
-        region=f"chr{str(config["conversion_benchmark"]["chromosome"])}",
-    shell:
-        r"""
-        (
-            set -euo pipefail
-            bcftools view --regions {params.region} --threads {threads} \
-                -Ob -o {output.bcf} {input.vcf}
-            bcftools index -f {output.bcf}
-        ) 2> {log}
-        """
-
-# Change the chromosome from chr21 to 21
-rule rename_variant_chromosome:
-    input:
-        "resources/conversion/variants_focus_chromosome.bcf",
-    output:
         "resources/conversion/candidates_variants_renamed.bcf",
     log:
-        "logs/conversion_benchmark/rename_variant_chromosome.log",
-    threads: 4
+        "logs/conversion_benchmark/variant_truth_chromosome.log",
     conda:
         "../envs/samtools.yaml"
     params:
         chrom=str(config["conversion_benchmark"]["chromosome"]),
     shell:
         r"""
-        (
-            set -euo pipefail
-            printf 'chr%s\t%s\n' "{params.chrom}" "{params.chrom}" > {output}.chrmap
-            bcftools annotate --threads {threads} --rename-chrs {output}.chrmap \
-                -Ob -o {output} {input}
-            rm -f {output}.chrmap
-        ) 2> {log}
+        printf 'chr%s\t%s\n' {params.chrom} {params.chrom} > {output}.chrmap
+        bcftools annotate --regions chr{params.chrom} --rename-chrs {output}.chrmap -Ob -o {output} {input.vcf} 2> {log}
+        rm {output}.chrmap
         """
 
 
@@ -144,7 +113,8 @@ rule sample_negative_candidates:
         fai=f"resources/{str(config["conversion_benchmark"]["chromosome"])}.fasta.fai",
         truth="resources/conversion/candidates_variants_renamed.bcf",
     output:
-        "resources/conversion/negative_candidates.bcf",
+        # known variants plus negatives (ID "negative_CpG"/"negative_non-CpG"), sites only
+        "resources/conversion/candidates_with_negatives.bcf",
     log:
         "logs/conversion_benchmark/sample_negative_candidates.log",
     conda:
@@ -232,13 +202,10 @@ rule varlociraptor_conversion_preprocess:
     resources:
         mem_mb=16000,
     params:
-        # untreated WGS has no base conversion; EM-seq / MethylSeq convert
-        # unmethylated C -> T (read as T).
-        # base_conversion=lambda wc: (
-            # "" if wc.sample == "untreated" else "--base-conversion C:T"
-        # ),
-        base_conversion="",
-        # base_conversion="--base-conversion C:T",
+        # EM-seq / MethylSeq convert unmethylated C -> T (read as T). "_with" samples model this conversion.
+        base_conversion=lambda wc: (
+            "--base-conversion C:T" if wc.sample.endswith("_with") else ""
+        ),
     shell:
         """
         chmod +x {input.varlo}
@@ -259,9 +226,6 @@ rule varlociraptor_conversion_call_single:
         "logs/conversion_benchmark/call_single/{sample}_{scatteritem}.log",
     benchmark:
         "benchmarks/conversion_benchmark/call_single/{sample}_{scatteritem}.txt"
-    wildcard_constraints:
-        # exclude the aggregate output dir of the joint call
-        sample=r"(?!conversion_multi_all)[^/]+",
     conda:
         "../envs/rust.yaml"
     shell:
@@ -277,19 +241,15 @@ rule varlociraptor_conversion_call_single:
 # tidy per-site table.
 rule conversion_event_probs_df:
     input:
-        calls="results/conversion_benchmark/Illumina_pe/called/{sample}/result_files/varlo.bed",
-        cg_candidates="resources/21/candidates.bcf",
+        "results/conversion_benchmark/Illumina_pe/called/{sample}/result_files/varlo.bed",
     output:
-        "results/conversion_benchmark/Illumina_pe/called/{sample}/result_files/events_{fdr}.parquet",
-        "results/conversion_benchmark/Illumina_pe/called/{sample}/result_files/events_{fdr}.csv",
+        "results/conversion_benchmark/Illumina_pe/called/{sample}/result_files/events.parquet",
     log:
-        "logs/conversion_benchmark/event_probs_df/{sample}_{fdr}.log",
+        "logs/conversion_benchmark/event_probs_df/{sample}.log",
     conda:
         "../envs/python.yaml"
     resources:
         mem_mb=4000,
-    params:
-        alpha=lambda wc: float(wc.fdr),
     script:
         "../scripts/event_probs_df.py"
 

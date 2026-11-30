@@ -74,7 +74,7 @@ rule aligned_reads_focus_on_chromosome:
     input:
         "resources/{seq_platform}/{sample}/{SRA}/alignment.bam",
     output:
-        bam="resources/{seq_platform}/{sample}/{SRA}/alignment_focused.bam",
+        "resources/{seq_platform}/{sample}/{SRA}/alignment_focused.bam",
     log:
         "logs/bwameth/aligned_reads_focus_on_chromosome/{seq_platform}_{sample}_{SRA}.log",
     conda:
@@ -93,7 +93,7 @@ rule aligned_reads_focus_on_chromosome:
         ),
     shell:
         """
-        samtools view -h -@ {threads} -b -o {output.bam} {input.bam} {params.chromosome} 2> {log}
+        samtools view -h -@ {threads} -b -o {output} {input} {params.chromosome} 2> {log}
         """
 
 
