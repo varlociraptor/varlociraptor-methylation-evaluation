@@ -239,13 +239,26 @@ rule varlociraptor_conversion_call_single:
         """
 
 
-# The per-scatter `calls_*.bcf` are turned into a single `varlo.bed` (concatenated
-# VCF) by the generic `bcf_to_vcf` + `gather_calls` rules (call_type ==
-# "conversion_benchmark"). `event_probs_df` then applies FDR control and writes a
-# tidy per-site table.
+# Merge the per-scatter calls into one valid BCF. The generic `gather_calls` just `cat`s the VCFs (one header per scatter item), which pysam cannot read.
+rule conversion_gather_calls:
+    input:
+        gather.split_candidates(
+            "results/conversion_benchmark/Illumina_pe/called/{{sample}}/calls_{scatteritem}.bcf"
+        ),
+    output:
+        "results/conversion_benchmark/Illumina_pe/called/{sample}/result_files/calls.bcf",
+    log:
+        "logs/conversion_benchmark/gather_calls/{sample}.log",
+    conda:
+        "../envs/samtools.yaml"
+    shell:
+        "bcftools concat -Ob -o {output} {input} 2> {log}"
+
+
+# Tidy per-site table of the calls (FDR control happens in the plot script)
 rule conversion_event_probs_df:
     input:
-        "results/conversion_benchmark/Illumina_pe/called/{sample}/result_files/varlo.bed",
+        "results/conversion_benchmark/Illumina_pe/called/{sample}/result_files/calls.bcf",
     output:
         "results/conversion_benchmark/Illumina_pe/called/{sample}/result_files/events.parquet",
     log:
