@@ -88,8 +88,6 @@ with open(snakemake.input["calls"]) as handle:
 
 df = pd.DataFrame.from_records(records)
 
-# A concatenated VCF can contain the same site more than once (overlapping
-# scatter slices); keep the most confident call per site.
 
 
 
@@ -103,13 +101,22 @@ df = df.sort_values(["chromosome", "position"]).reset_index(drop=True)
 
 
 
-vcf = pysam.VariantFile(snakemake.input["cg_candidates"])
-positions_in_bcf = set((record.chrom, record.pos) for record in vcf.fetch())
-df["cg_pos"] = df.apply(
-    lambda row: (row["chromosome"], row["position"]) in positions_in_bcf, axis=1
-)
+# CpG context: the candidates carry the position of the C of a CpG. On the reverse strand the conversion shows up as G>A at the G, one position further.
+cpg_vcf = pysam.VariantFile(snakemake.input["cg_candidates"])
+cpg_positions = {(record.chrom, record.pos) for record in cpg_vcf}
+on_c = [(c, p) in cpg_positions for c, p in zip(df["chromosome"], df["position"])]
+on_g = [(c, p - 1) in cpg_positions for c, p in zip(df["chromosome"], df["position"])]
+df["cpg"] = ((df["ref"] == "C") & on_c) | ((df["ref"] == "G") & on_g)
 
-print(df.head(20))
+
+# Sampled positions without a known variant (rule sample_negative_candidates): every call there is a false positive
+with pysam.VariantFile(snakemake.input["negatives"]) as negatives:
+    negative_sites = {(r.chrom, r.pos, r.ref, r.alts[0]) for r in negatives}
+df["negative"] = [
+    (c, p, r, a) in negative_sites
+    for c, p, r, a in zip(df["chromosome"], df["position"], df["ref"], df["alt"])
+]
+
 
 df.to_parquet(snakemake.output[0], engine="pyarrow", compression="snappy")
 df.to_csv(snakemake.output[1], sep="\t", index=False)
