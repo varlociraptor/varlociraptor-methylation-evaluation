@@ -1,4 +1,3 @@
-from readline import parse_and_bind
 import sys
 import pysam
 import numpy as np

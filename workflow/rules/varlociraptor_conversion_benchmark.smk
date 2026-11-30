@@ -137,6 +137,26 @@ rule rename_variant_chromosome:
         """
 
 
+# Random C/G positions without a known variant (true negatives), CpG and non-CpG, to measure false positives
+rule sample_negative_candidates:
+    input:
+        fasta=f"resources/{str(config["conversion_benchmark"]["chromosome"])}.fasta",
+        fai=f"resources/{str(config["conversion_benchmark"]["chromosome"])}.fasta.fai",
+        truth="resources/conversion/candidates_variants_renamed.bcf",
+    output:
+        "resources/conversion/negative_candidates.bcf",
+    log:
+        "logs/conversion_benchmark/sample_negative_candidates.log",
+    conda:
+        "../envs/python.yaml"
+    params:
+        chromosome=str(config["conversion_benchmark"]["chromosome"]),
+        per_group=config["conversion_benchmark"]["negatives"]["per_group"],
+        seed=config["conversion_benchmark"]["negatives"]["seed"],
+    script:
+        "../scripts/sample_negative_candidates.py"
+
+
 rule split_conversion_candidates:
     input:
         "resources/conversion/candidates_variants_renamed.bcf",

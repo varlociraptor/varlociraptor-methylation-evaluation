@@ -103,6 +103,11 @@ conversion_benchmark:
     enabled: true
     varlociraptor_branch: conversion-preprocess
     chromosome: "21"
+    # Random C/G positions without a known variant (CpG and non-CpG each), to measure false positive calls
+    negatives:
+        # Number of loci for each group (CpG and non-CpG)
+        per_group: 100000
+        seed: 0
     truth_url: "https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/giab/release/AshkenazimTrio/HG002_NA24385_son/v5.0q/HG002_GRCh38_v5.0q_smvar.vcf.gz"
     untreated_fastq_urls:
         R1: "https://s3-us-west-2.amazonaws.com/human-pangenomics/NHGRI_UCSC_panel/HG002/hpp_HG002_NA24385_son_v1/ILMN/downsampled/HG002_HiSeq30x_subsampled_R1.fastq.gz"
