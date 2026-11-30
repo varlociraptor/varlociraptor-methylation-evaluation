@@ -271,28 +271,6 @@ rule varlociraptor_conversion_call_single:
         """
 
 
-rule varlociraptor_conversion_call_multi:
-    input:
-        varlo="resources/tools/conversion_comp/varlociraptor/target/release/varlociraptor",
-        emseq="results/conversion_benchmark/preprocessed/Illumina_pe/EMSeq_HG002_LAB01_REP01/normal_{scatteritem}.bcf",
-        methylseq="results/conversion_benchmark/preprocessed/Illumina_pe/MethylSeq_HG002_LAB01_REP01/normal_{scatteritem}.bcf",
-        untreated="results/conversion_benchmark/preprocessed/Illumina_pe/untreated/normal_{scatteritem}.bcf",
-        scenario=workflow.source_path("../scenarios/scenario_conversion_all.yaml"),
-    output:
-        "results/conversion_benchmark/Illumina_pe/called/conversion_multi_all/calls_{scatteritem}.bcf",
-    log:
-        "logs/conversion_benchmark/call_multi/{scatteritem}.log",
-    benchmark:
-        "benchmarks/conversion_benchmark/call_multi/{scatteritem}.txt"
-    conda:
-        "../envs/rust.yaml"
-    shell:
-        """
-            chmod +x {input.varlo}
-            {input.varlo} call variants generic --scenario {input.scenario} --obs emseq={input.emseq} methylseq={input.methylseq} untreated={input.untreated} > {output} 2> {log}
-        """
-
-
 # The per-scatter `calls_*.bcf` are turned into a single `varlo.bed` (concatenated
 # VCF) by the generic `bcf_to_vcf` + `gather_calls` rules (call_type ==
 # "conversion_benchmark"). `event_probs_df` then applies FDR control and writes a
@@ -316,20 +294,28 @@ rule conversion_event_probs_df:
         "../scripts/event_probs_df.py"
 
 
-rule plot_conversion_probs:
+# Input key of the plot script -> called sample ("_with": with the conversion model)
+CONVERSION_PLOT_SAMPLES = {
+    "untreated": "untreated",
+    "emseq": "EMSeq_HG002_LAB01_REP01",
+    "emseq_with": "EMSeq_HG002_LAB01_REP01_with",
+    "methylseq": "MethylSeq_HG002_LAB01_REP01",
+    "methylseq_with": "MethylSeq_HG002_LAB01_REP01_with",
+}
+
+
+# Sensitivity on GIAB variants and false positive rate on positions without a known variant per variant group, with
+# and without the conversion model
+rule plot_conversion_benchmark:
     input:
-        multi="results/conversion_benchmark/Illumina_pe/called/conversion_multi_all/result_files/events_{fdr}.parquet",
-        multi_with="results/conversion_benchmark/Illumina_pe/called/conversion_multi_all_with/result_files/events_{fdr}.parquet",
-        emseq="results/conversion_benchmark/Illumina_pe/called/EMSeq_HG002_LAB01_REP01/result_files/events_{fdr}.parquet",
-        emseq_with="results/conversion_benchmark/Illumina_pe/called/EMSeq_HG002_LAB01_REP01_with/result_files/events_{fdr}.parquet",
-        methylseq="results/conversion_benchmark/Illumina_pe/called/MethylSeq_HG002_LAB01_REP01/result_files/events_{fdr}.parquet",
-        methylseq_with="results/conversion_benchmark/Illumina_pe/called/MethylSeq_HG002_LAB01_REP01_with/result_files/events_{fdr}.parquet",
-        untreated="results/conversion_benchmark/Illumina_pe/called/untreated/result_files/events_{fdr}.parquet",
-        untreated_with="results/conversion_benchmark/Illumina_pe/called/untreated_with/result_files/events_{fdr}.parquet",
+        **{
+            key: f"results/conversion_benchmark/Illumina_pe/called/{sample}/result_files/events.parquet"
+            for key, sample in CONVERSION_PLOT_SAMPLES.items()
+        },
     output:
-        "results/conversion_benchmark/Illumina_pe/plots/conversion_probs_{fdr}.html",
+        "results/conversion_benchmark/Illumina_pe/plots/conversion_benchmark_{fdr}.{plot_type}",
     log:
-        "logs/conversion_benchmark/plot_conversion_probs_{fdr}.log",
+        "logs/conversion_benchmark/plot_conversion_benchmark_{fdr}_{plot_type}.log",
     conda:
         "../envs/python.yaml"
     resources:
@@ -337,4 +323,4 @@ rule plot_conversion_probs:
     params:
         alpha=lambda wc: float(wc.fdr),
     script:
-        "../scripts/plot_conversion_probs.py"
+        "../scripts/plot_conversion_benchmark.py"

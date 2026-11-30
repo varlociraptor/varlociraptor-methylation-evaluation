@@ -55,7 +55,7 @@ def conversion_benchmark_results() -> List[str]:
     if not cfg.get("enabled", False):
         return []
     return [
-        f"results/conversion_benchmark/Illumina_pe/plots/conversion_probs_{fdr}.html"
+        f"results/conversion_benchmark/Illumina_pe/plots/conversion_benchmark_{fdr}.html"
         for fdr in config["fdr_alpha"]
     ]
 
